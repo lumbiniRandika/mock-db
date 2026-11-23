@@ -1,0 +1,11 @@
+# Choreo component descriptor. Check the schema version against Choreo's current docs.
+schemaVersion: "1.2"
+endpoints:
+  - name: salesforce-mcp
+    displayName: Salesforce MCP
+    service:
+      basePath: /
+      port: 8080
+    type: REST
+    networkVisibilities:
+      - Public

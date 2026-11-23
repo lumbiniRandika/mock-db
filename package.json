@@ -1,0 +1,33 @@
+{
+  "name": "salesforce-mcp",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Local MCP server that gives Claude read-only access to Salesforce CRM data as the signed-in user",
+  "type": "module",
+  "engines": {
+    "node": ">=18"
+  },
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "login": "node dist/login.js",
+    "logout": "node dist/login.js --logout",
+    "smoke": "node test/smoke.mjs",
+    "inspect": "npx @modelcontextprotocol/inspector node dist/index.js",
+    "start:http": "SF_TRANSPORT=http node dist/index.js",
+    "test:http": "node test/http.mjs",
+    "test": "node test/smoke.mjs && node test/http.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "express": "^5.3.0",
+    "open": "^11.0.4",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.6",
+    "typescript": "^7.0.2"
+  }
+}
