@@ -28,6 +28,17 @@ export const config = {
   publicUrl: (process.env.SF_PUBLIC_URL ?? "").trim().replace(/\/+$/, ""),
   /** If set, only tokens from this Salesforce org (15- or 18-char Org Id) are accepted. Strongly recommended when hosted. */
   allowedOrgId: (process.env.SF_ALLOWED_ORG_ID ?? "").trim(),
+
+  // ---- Tool selection ----
+  /** Tool groups to expose: "all" (default) or a comma list of core, cases, reports, accounts-write. */
+  toolsets: new Set(
+    (process.env.SF_TOOLSETS ?? "all").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean),
+  ),
+  /** Extra (e.g. custom) Case fields to include in case tools, comma-separated API names: Product__c,Version__c */
+  caseExtraFields: (process.env.SF_CASE_EXTRA_FIELDS ?? "")
+    .split(",").map((s) => s.trim()).filter((s) => /^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)?$/.test(s)),
+  /** Secret used to sign write previews. Random per process if unset (previews then expire on restart). */
+  previewSecret: process.env.SF_PREVIEW_SECRET?.trim() || "",
 };
 
 export const log = (...args: unknown[]) => console.error("[salesforce-mcp]", ...args); // stdout is reserved for MCP

@@ -8,20 +8,38 @@ Read-only. Salesforce sharing rules and field-level security apply, because ever
 
 ## Tools
 
-| Tool | What it does |
-|---|---|
-| `whoami` | Signed-in Salesforce user and org |
-| `search_accounts` | Company name → Account Ids |
-| `get_account` | Account profile + opportunities + contacts |
-| `list_my_opportunities` | My pipeline (filter by stage / close date) |
-| `get_opportunity` | Deal detail + contact roles + products + stage history |
-| `search_contacts` | People by name or email |
-| `list_activities` | Tasks and meetings for an account, a deal, or me |
-| `describe_object` | Fields (incl. custom `__c`) of any object |
-| `run_soql` | Read-only `SELECT` for anything else (row-capped) |
-| `logout` | Delete cached tokens |
+All tools run as the signed-in Salesforce user, so Salesforce's object permissions, field-level
+security, sharing, validation and duplicate rules apply. Tool groups can be limited with `SF_TOOLSETS`.
 
-The server also sends **instructions** to Claude on connect, describing when to use Salesforce.
+| Group | Tool | What it does | Salesforce API |
+|---|---|---|---|
+| core | `whoami` | Signed-in user and org | userinfo / identity |
+| core | `search_accounts` | Company name → Account Ids | SOQL Account |
+| core | `get_account` | Account + opportunities + contacts | SOQL Account, Opportunity, Contact |
+| core | `list_my_opportunities` | My pipeline (stage / close-date filters) | SOQL Opportunity |
+| core | `get_opportunity` | Deal + contact roles + products + stage history | SOQL Opportunity, OpportunityContactRole, OpportunityLineItem, OpportunityHistory |
+| core | `search_contacts` | People by name or email | SOQL Contact |
+| core | `list_activities` | Tasks and meetings for an account, deal or me | SOQL Task, Event |
+| core | `describe_object` | Fields of any object (incl. custom) | sObject Describe |
+| core | `run_soql` | Read-only `SELECT`, row-capped | Query |
+| core | `logout` | Delete cached tokens (local mode) | — |
+| cases | `search_cases` | Cases by account, case number (suffix), subject keyword, status | SOQL Case |
+| cases | `get_case` | Full case context: details, comments, emails, field history, feed posts | SOQL Case, CaseComment, EmailMessage, CaseHistory, CaseFeed |
+| reports | `list_reports` | Find reports by name | SOQL Report |
+| reports | `run_report` | Run a report → groups, totals, rows | Analytics `GET /analytics/reports/{id}` |
+| reports | `list_report_types` | Report types for new reports | Analytics `GET /analytics/reportTypes` |
+| reports | `describe_report_type` | Columns of a report type | Analytics `GET /analytics/reportTypes/{type}` |
+| reports | `create_report` ✏️ | New report from a type, or a copy of an existing one | Analytics `POST /analytics/reports` (`?cloneId=`), `PATCH` |
+| accounts-write | `create_account` ✏️ | Create an Account (duplicate hints, required-field check) | `POST /sobjects/Account` |
+| accounts-write | `update_account` ✏️ | Change Account fields (shows current → new) | `PATCH /sobjects/Account/{id}` |
+
+✏️ **Writes take two calls.** The first returns a preview and a `confirmToken` (an HMAC over the user,
+tool and arguments); nothing is saved. Only a second call with the same arguments and that token writes.
+A token can't be reused for different arguments, and previews are re-validated before writing.
+New reports go to the user's private reports folder unless `folderId` is given.
+
+The server also sends **instructions** to Claude on connect, describing when to use which tools and
+that writes need the user's explicit approval.
 
 ## Quick start (mock data — no Salesforce needed)
 
@@ -99,6 +117,9 @@ Test locally first: `npm run test:http` (fake Salesforce) or `SF_TRANSPORT=http 
 | `SF_PUBLIC_URL` | — | Public base URL without `/mcp` (hosted mode, required unless mock) |
 | `SF_ALLOWED_ORG_ID` | — | Only accept tokens from this org (hosted mode, strongly recommended) |
 | `SF_MOCK` | off | `1` = built-in sample data, no Salesforce calls (hosted mock mode needs no auth) |
+| `SF_TOOLSETS` | `all` | Comma list of tool groups: `core`, `cases`, `reports`, `accounts-write` |
+| `SF_CASE_EXTRA_FIELDS` | — | Extra Case fields for case tools, e.g. `Product__c,Version__c` |
+| `SF_PREVIEW_SECRET` | random per start | Secret for write confirm tokens; set it so previews survive restarts / multiple replicas |
 | `SF_LOGIN_URL` | `https://login.salesforce.com` | My Domain URL; `https://test.salesforce.com` for sandboxes |
 | `SF_CLIENT_ID` | — | External Client App Consumer Key (required for real orgs) |
 | `SF_CALLBACK_PORT` | `8787` | Must match the registered callback URL |
@@ -126,7 +147,8 @@ src/mock.ts        sample-data backend (SF_MOCK=1)
 src/auth.ts        OAuth 2.0 Authorization Code + PKCE, token cache, refresh
 src/login.ts       npm run login / logout
 test/smoke.mjs     end-to-end MCP test in mock mode (stdio)
-test/http.mjs      hosted-mode test against a fake Salesforce
+test/http.mjs      hosted-mode auth test against a fake Salesforce
+test/http-tools.mjs  real backend (cases, reports, writes) against a fake Salesforce
 Dockerfile, .choreo/component.yaml   container + Choreo descriptor
 ```
 

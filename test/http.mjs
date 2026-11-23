@@ -60,7 +60,7 @@ try {
   });
   await check("good token → tools listed", async () => {
     const c = await connect(GOOD);
-    assert.equal((await c.listTools()).tools.length, 10);
+    assert.equal((await c.listTools()).tools.length, 19);
     await c.close();
   });
   await check("whoami returns the verified Salesforce user", async () => {
