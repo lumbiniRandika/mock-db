@@ -17,7 +17,9 @@
     "inspect": "npx @modelcontextprotocol/inspector node dist/index.js",
     "start:http": "SF_TRANSPORT=http node dist/index.js",
     "test:http": "node test/http.mjs && node test/http-tools.mjs",
-    "test": "node test/smoke.mjs && node test/http.mjs && node test/http-tools.mjs"
+    "test": "node test/smoke.mjs && node test/http.mjs && node test/http-tools.mjs",
+    "seed": "node dist/seed.js",
+    "seed:cleanup": "node dist/seed.js --cleanup"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",

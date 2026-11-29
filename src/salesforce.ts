@@ -519,7 +519,11 @@ export const salesforceBackend: CrmBackend = {
     );
     const t = term?.toLowerCase();
     const matches = t ? all.filter((r) => [r.category, r.type, r.label].some((v) => String(v ?? "").toLowerCase().includes(t))) : all;
-    return matches.slice(0, 100);
+    // Standard and custom CRM report types first; Data Cloud ("__dlm") types last — they rarely fit sales questions.
+    const isDataCloud = (r: { type: string }) => /__dlm|\$ssot__/i.test(r.type);
+    const rank = (r: { type: string; label: string }) =>
+      (isDataCloud(r) ? 2 : 0) + (t && !String(r.label).toLowerCase().startsWith(t) ? 1 : 0);
+    return [...matches].sort((a, b) => rank(a) - rank(b)).slice(0, 100);
   },
 
   async describeReportType(reportType, search) {

@@ -1,0 +1,17 @@
+schemaVersion: 1.2
+
+# Same shape as sales-entity-service. Callers (e.g. the sales MCP server) reach it
+# through the Choreo gateway with an OAuth2 client-credentials token from a
+# Dev Portal application subscribed to this API.
+endpoints:
+  - name: mock-sales-entity-service
+    displayName: Mock Sales Entity Service
+    service:
+      basePath: /
+      port: 9090
+    type: REST
+    networkVisibilities:
+      - Project
+      - Organization
+      # Add Public only if the caller runs outside this Choreo organization.
+    schemaFilePath: openapi.yaml

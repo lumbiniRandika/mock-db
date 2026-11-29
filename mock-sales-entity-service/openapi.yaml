@@ -1,0 +1,270 @@
+openapi: 3.0.1
+info:
+  title: Mock Sales Entity Service
+  version: 1.0.0
+  description: >-
+    Mock of the Sales Entity Service for testing callers. Same HTTP contract as
+    sales-entity-service for the endpoints below, backed by fixed, fictional
+    sample data. All endpoints accept an optional `correlationId` header, which is
+    logged.
+servers:
+  - url: /
+    description: Service root (listens on :9090 by default; PORT overrides).
+
+paths:
+  /health-check:
+    get:
+      summary: Health check
+      operationId: healthCheck
+      responses:
+        "200":
+          description: Service is healthy.
+          content:
+            text/plain:
+              schema: { type: string, example: healthy }
+
+  /customer-search:
+    post:
+      summary: Search customers
+      operationId: searchCustomers
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CustomersFilter" }
+      responses:
+        "200":
+          description: The matching customers (empty array when none match).
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Customer" } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+
+  /opportunities/search:
+    post:
+      summary: Search opportunities
+      operationId: searchOpportunities
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OpportunityFilter" }
+      responses:
+        "200":
+          description: The matching opportunities (empty array when none match).
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/OpportunityData" } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+
+  /contacts/search:
+    post:
+      summary: Search contacts
+      operationId: searchContacts
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ContactFilter" }
+      responses:
+        "200":
+          description: The matching contacts (empty array when none match).
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Contact" } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+
+  /opportunities/stage-history/search:
+    post:
+      summary: Search opportunities' stage history
+      operationId: searchOpportunityStageHistory
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OpportunityStageHistoryFilter" }
+      responses:
+        "200":
+          description: The opportunities' stage histories, oldest stage first, in the order of opportunityIds.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/OpportunityStageHistory" } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+
+components:
+  responses:
+    BadRequest:
+      description: Malformed body or invalid filter value.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ServiceError" }
+
+  schemas:
+    ServiceError:
+      type: object
+      required: [message]
+      properties:
+        message: { type: string, example: invalid request body }
+
+    User:
+      type: object
+      properties:
+        id: { type: string, nullable: true }
+        name: { type: string, nullable: true }
+        email: { type: string, nullable: true }
+        title: { type: string, nullable: true }
+
+    CustomersFilter:
+      type: object
+      properties:
+        ids: { type: array, items: { type: string } }
+        company: { type: string }
+        customerNameLike: { type: string }
+        salesRegions: { type: array, items: { type: string } }
+        subRegions: { type: array, items: { type: string } }
+        billingCountries: { type: array, items: { type: string } }
+        industries: { type: array, items: { type: string } }
+        industry: { type: string }
+        customerOwners: { type: array, items: { type: string }, description: Account owner emails. }
+        limit: { type: integer, default: 100 }
+        offset: { type: integer, default: 0 }
+        isRealTime: { type: boolean, default: false }
+
+    Customer:
+      type: object
+      required: [id]
+      properties:
+        id: { type: string }
+        name: { type: string, nullable: true }
+        industry: { type: string, nullable: true }
+        subIndustry: { type: string, nullable: true }
+        subRegion: { type: string, nullable: true }
+        salesRegion: { type: string, nullable: true }
+        address:
+          type: object
+          nullable: true
+          properties:
+            billingCountry: { type: string, nullable: true }
+            billingCity: { type: string, nullable: true }
+        owner: { $ref: "#/components/schemas/User" }
+        status: { type: string, nullable: true }
+        website: { type: string, nullable: true }
+        partnershipLevel: { type: string, nullable: true }
+        accountType: { type: string, nullable: true }
+        billingCountry: { type: string, nullable: true }
+        arrNow: { type: number, nullable: true }
+        numberOfOpenOpps: { type: number, nullable: true }
+        createdDate: { type: string, nullable: true }
+        lastModifiedDate: { type: string, nullable: true }
+
+    OpportunityFilter:
+      type: object
+      properties:
+        id: { type: string }
+        ids: { type: array, items: { type: string } }
+        customerId: { type: string }
+        customerIds: { type: array, items: { type: string } }
+        name: { type: string }
+        nameContains: { type: string }
+        isOnlyActiveOpportunities: { type: boolean }
+        isClosed: { type: boolean, nullable: true }
+        limit: { type: integer, default: 100 }
+        offset: { type: integer, default: 0 }
+        sortBy: { type: string, enum: [id, createdDate] }
+        sortOrder: { type: string, enum: [ASC, DESC] }
+
+    OpportunityData:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string, nullable: true }
+        customerId: { type: string }
+        arr: { type: number, nullable: true }
+        owner: { $ref: "#/components/schemas/User" }
+        customer:
+          type: object
+          nullable: true
+          properties:
+            name: { type: string, nullable: true }
+            subRegion: { type: string, nullable: true }
+            owner: { $ref: "#/components/schemas/User" }
+        stageName: { type: string, nullable: true }
+        businessUnit: { type: string, nullable: true }
+        renewalDelayed: { type: boolean, nullable: true }
+        invoices: { type: array, items: { type: object } }
+        subscriptionLineItems: { type: array, items: { type: object } }
+        arrType: { type: string, nullable: true }
+        isWon: { type: boolean, nullable: true }
+        closeDate: { type: string, nullable: true }
+        confidence: { type: string, nullable: true }
+        amount: { type: number, nullable: true }
+        probability: { type: number, nullable: true }
+        nextStep: { type: string, nullable: true }
+        type: { type: string, nullable: true }
+        currencyIsoCode: { type: string, nullable: true }
+        createdDate: { type: string, nullable: true }
+        isClosed: { type: boolean, nullable: true }
+        lastModifiedDate: { type: string, nullable: true }
+
+    ContactFilter:
+      type: object
+      properties:
+        id: { type: string }
+        ids: { type: array, items: { type: string } }
+        email: { type: string }
+        accountId: { type: string }
+        name: { type: string }
+        limit: { type: integer, default: 100 }
+        offset: { type: integer, default: 0 }
+        sortBy: { type: string, enum: [id, createdDate, email, name, country] }
+        sortOrder: { type: string, enum: [ASC, DESC] }
+
+    Contact:
+      type: object
+      properties:
+        id: { type: string, nullable: true }
+        name: { type: string, nullable: true }
+        firstName: { type: string, nullable: true }
+        lastName: { type: string, nullable: true }
+        email: { type: string, nullable: true }
+        title: { type: string, nullable: true }
+        phone: { type: string, nullable: true }
+        account:
+          type: object
+          nullable: true
+          properties:
+            id: { type: string, nullable: true }
+            name: { type: string, nullable: true }
+            website: { type: string, nullable: true }
+        owner: { $ref: "#/components/schemas/User" }
+        isOwnerActive: { type: boolean }
+        isPrimaryContact: { type: boolean }
+        memberships: { type: array, items: { type: object } }
+        relatedAccounts: { type: array, items: { type: object } }
+        accountId: { type: string, nullable: true }
+        mailingCountry: { type: string, nullable: true }
+        createdDate: { type: string, nullable: true }
+        lastModifiedDate: { type: string, nullable: true }
+        userActive: { type: boolean }
+
+    OpportunityStageHistoryFilter:
+      type: object
+      required: [opportunityIds]
+      properties:
+        opportunityIds: { type: array, items: { type: string }, maxItems: 200 }
+
+    OpportunityStageHistory:
+      type: object
+      required: [opportunityId, stageName, createdDate, stages]
+      properties:
+        opportunityId: { type: string }
+        stageName: { type: string }
+        createdDate: { type: string, format: date-time }
+        stages:
+          type: array
+          items:
+            type: object
+            required: [stageName, changedAt]
+            properties:
+              stageName: { type: string }
+              changedAt: { type: string, format: date-time }
