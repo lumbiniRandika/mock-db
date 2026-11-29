@@ -13,5 +13,7 @@ endpoints:
     networkVisibilities:
       - Project
       - Organization
-      # Add Public only if the caller runs outside this Choreo organization.
+      # Public puts the API on the external gateway, which the Dev Portal needs to
+      # show endpoint URLs; the gateway still requires an OAuth2 token.
+      - Public
     schemaFilePath: openapi.yaml
