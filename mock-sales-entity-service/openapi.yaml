@@ -91,13 +91,142 @@ paths:
               schema: { type: array, items: { $ref: "#/components/schemas/OpportunityStageHistory" } }
         "400": { $ref: "#/components/responses/BadRequest" }
 
+  # ---------- User mode (SF_AUTH_MODE=user) ----------
+  # Served only in user mode, and then instead of the routes above. Same bodies as the routes
+  # above; every call must carry the caller's Salesforce access token (from token exchange).
+
+  /as-user/customer-search:
+    post:
+      summary: Search customers as the Salesforce user
+      operationId: searchCustomersAsUser
+      parameters: [{ $ref: "#/components/parameters/SalesforceToken" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CustomersFilter" }
+      responses:
+        "200":
+          description: The matching customers (sample data in this mock).
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Customer" } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/SalesforceUnauthorized" }
+        "502": { $ref: "#/components/responses/SalesforceUnavailable" }
+
+  /as-user/opportunities/search:
+    post:
+      summary: Search opportunities as the Salesforce user
+      operationId: searchOpportunitiesAsUser
+      parameters: [{ $ref: "#/components/parameters/SalesforceToken" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OpportunityFilter" }
+      responses:
+        "200":
+          description: The matching opportunities (sample data in this mock).
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/OpportunityData" } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/SalesforceUnauthorized" }
+        "502": { $ref: "#/components/responses/SalesforceUnavailable" }
+
+  /as-user/contacts/search:
+    post:
+      summary: Search contacts as the Salesforce user
+      operationId: searchContactsAsUser
+      parameters: [{ $ref: "#/components/parameters/SalesforceToken" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ContactFilter" }
+      responses:
+        "200":
+          description: The matching contacts (sample data in this mock).
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Contact" } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/SalesforceUnauthorized" }
+        "502": { $ref: "#/components/responses/SalesforceUnavailable" }
+
+  /as-user/opportunities/stage-history/search:
+    post:
+      summary: Search opportunities' stage history as the Salesforce user
+      operationId: searchOpportunityStageHistoryAsUser
+      parameters: [{ $ref: "#/components/parameters/SalesforceToken" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OpportunityStageHistoryFilter" }
+      responses:
+        "200":
+          description: The opportunities' stage histories (sample data in this mock).
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/OpportunityStageHistory" } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/SalesforceUnauthorized" }
+        "502": { $ref: "#/components/responses/SalesforceUnavailable" }
+
+  /as-user/whoami:
+    post:
+      summary: Show the Salesforce user the token belongs to (diagnostic)
+      description: >-
+        Returns the caller's Salesforce identity and up to five accounts that user can
+        see, read live from Salesforce with the caller's token.
+      operationId: whoamiAsUser
+      parameters: [{ $ref: "#/components/parameters/SalesforceToken" }]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        "200":
+          description: One identity record.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/SalesforceIdentity" } }
+        "401": { $ref: "#/components/responses/SalesforceUnauthorized" }
+        "502": { $ref: "#/components/responses/SalesforceUnavailable" }
+
 components:
+  parameters:
+    SalesforceToken:
+      name: X-Salesforce-Token
+      in: header
+      required: true
+      description: >-
+        The caller's Salesforce access token, from OAuth 2.0 token exchange. The service
+        reads Salesforce as this user and holds no Salesforce credentials of its own.
+        Never logged.
+      schema: { type: string }
+
   responses:
     BadRequest:
       description: Malformed body or invalid filter value.
       content:
         application/json:
           schema: { $ref: "#/components/schemas/ServiceError" }
+    SalesforceUnauthorized:
+      description: >-
+        X-Salesforce-Token is missing (code SALESFORCE_TOKEN_MISSING) or Salesforce rejected
+        it (code SALESFORCE_TOKEN_REJECTED; the caller should get a new token by exchanging again).
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ServiceErrorWithCode" }
+    SalesforceUnavailable:
+      description: Salesforce could not be reached (code SALESFORCE_UNAVAILABLE).
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ServiceErrorWithCode" }
 
   schemas:
     ServiceError:
@@ -105,6 +234,34 @@ components:
       required: [message]
       properties:
         message: { type: string, example: invalid request body }
+
+    ServiceErrorWithCode:
+      type: object
+      required: [message, code]
+      properties:
+        message: { type: string, example: Salesforce rejected the token }
+        code:
+          type: string
+          enum: [SALESFORCE_TOKEN_MISSING, SALESFORCE_TOKEN_REJECTED, SALESFORCE_UNAVAILABLE]
+
+    SalesforceIdentity:
+      type: object
+      properties:
+        userId: { type: string, example: 005000000000001AAA }
+        organizationId: { type: string }
+        username: { type: string }
+        name: { type: string }
+        email: { type: string }
+        sampleAccounts:
+          type: array
+          nullable: true
+          description: Up to five accounts the user can see; null if they could not be read.
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              name: { type: string, nullable: true }
+              owner: { type: string, nullable: true }
 
     User:
       type: object

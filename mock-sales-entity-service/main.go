@@ -5,15 +5,22 @@
 // It knows nothing about its callers. On Choreo, the API gateway in front of it
 // enforces OAuth2 (client credentials from a Dev Portal application); this service
 // only logs who called, from the gateway's x-jwt-assertion header.
+//
+// SF_AUTH_MODE selects the routes, as in the planned per-user deployment of the real service:
+//   - integration (default): the original routes (/customer-search, ...).
+//   - user: only /as-user/* (see asuser.go). Each call needs the caller's Salesforce token in
+//     X-Salesforce-Token; SALESFORCE_BASE_URL is the org to check it against. No integration routes.
 package main
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
 	"os"
+	"sort"
 	"strings"
 	"time"
 )
@@ -30,17 +37,33 @@ func main() {
 		w.Header().Set("Content-Type", "text/plain")
 		w.Write([]byte("healthy"))
 	})
-	mux.HandleFunc("POST /customer-search", jsonHandler(searchCustomers))
-	mux.HandleFunc("POST /opportunities/search", jsonHandler(searchOpportunities))
-	mux.HandleFunc("POST /contacts/search", jsonHandler(searchContacts))
-	mux.HandleFunc("POST /opportunities/stage-history/search", jsonHandler(searchStageHistory))
+
+	mode := os.Getenv("SF_AUTH_MODE")
+	switch mode {
+	case "", "integration":
+		mode = "integration"
+		mux.HandleFunc("POST /customer-search", jsonHandler(searchCustomers))
+		mux.HandleFunc("POST /opportunities/search", jsonHandler(searchOpportunities))
+		mux.HandleFunc("POST /contacts/search", jsonHandler(searchContacts))
+		mux.HandleFunc("POST /opportunities/stage-history/search", jsonHandler(searchStageHistory))
+	case "user":
+		sf, err := newSalesforceClient(os.Getenv("SALESFORCE_BASE_URL"), os.Getenv("SALESFORCE_API_VERSION"), logger)
+		if err != nil {
+			logger.Error("invalid configuration", "error", err.Error())
+			os.Exit(1)
+		}
+		registerUserRoutes(mux, sf)
+	default:
+		logger.Error("invalid configuration", "error", `SF_AUTH_MODE must be "integration" or "user"`)
+		os.Exit(1)
+	}
 
 	srv := &http.Server{
 		Addr:              ":" + port,
 		Handler:           logRequests(logger, mux),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
-	logger.Info("mock sales entity service listening", "port", port)
+	logger.Info("mock sales entity service listening", "port", port, "sfAuthMode", mode)
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		logger.Error("server stopped", "error", err)
 		os.Exit(1)
@@ -102,13 +125,18 @@ func logRequests(logger *slog.Logger, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
-		next.ServeHTTP(rec, r)
+		holder := &requestCaller{}
+		next.ServeHTTP(rec, r.WithContext(context.WithValue(r.Context(), requestCallerKey{}, holder)))
 		attrs := []any{
 			"method", r.Method, "path", r.URL.Path, "status", rec.status,
 			"durationMs", time.Since(start).Milliseconds(),
 			"correlationId", r.Header.Get("correlationId"),
 		}
 		attrs = append(attrs, callerAttrs(r.Header.Get("x-jwt-assertion"))...)
+		if holder.salesforceUserID != "" {
+			// The Salesforce user the call ran as (an ID, not the token or the user's email).
+			attrs = append(attrs, "salesforceUserId", holder.salesforceUserID)
+		}
 		logger.Info("request", attrs...)
 	})
 }
@@ -302,12 +330,26 @@ func searchOpportunities(f OpportunityFilter) ([]OpportunityData, error) {
 		}
 		out = append(out, o)
 	}
-	if f.SortOrder == "DESC" { // sample data is stored ascending by id and createdDate
-		for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
-			out[i], out[j] = out[j], out[i]
-		}
-	}
+	sortOpportunities(out, f.SortBy, f.SortOrder)
 	return page(out, f.Limit, f.Offset, 100, 1000), nil
+}
+
+// sortOpportunities orders by sortBy (id by default) and sortOrder (ASC by default).
+// createdDate values share one format, so they compare correctly as strings.
+func sortOpportunities(out []OpportunityData, sortBy, sortOrder string) {
+	key := func(o OpportunityData) string {
+		if sortBy == "createdDate" && o.CreatedDate != nil {
+			return *o.CreatedDate + "|" + o.ID
+		}
+		return o.ID
+	}
+	desc := sortOrder == "DESC"
+	sort.SliceStable(out, func(i, j int) bool {
+		if desc {
+			return key(out[i]) > key(out[j])
+		}
+		return key(out[i]) < key(out[j])
+	})
 }
 
 // ---------- POST /contacts/search ----------
