@@ -1,0 +1,9 @@
+schemaVersion: "1.1"
+endpoints:
+  - name: mock-mysql
+    displayName: Mock MySQL (test only)
+    service:
+      port: 3306
+    type: TCP
+    networkVisibilities:
+      - Project
